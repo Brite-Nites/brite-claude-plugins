@@ -11,13 +11,13 @@
       "name": "brite-core",
       "source": "./plugins/core",
       "description": "Layer-2 core plugin \u2014 cross-cutting brain-first hooks (SessionStart + SubagentStart JSON envelope), centralized security/quality hooks, and team-gbrain MCP registration. Strongly recommended for all Brite team members.",
-      "version": "0.1.3"
+      "version": "0.1.4"
     },
     {
       "name": "workflows",
       "source": "./plugins/workflows",
       "description": "Process + Org plugin \u2014 structured workflow methodology with Linear integration",
-      "version": "3.42.1"
+      "version": "3.42.2"
     },
     {
       "name": "marketing",

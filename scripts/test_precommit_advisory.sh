@@ -2,7 +2,7 @@
 # ── Regression test: pre-commit ADVISORY hook (BC-11890) ──────────────
 # Locks the behavior of the PreToolUse → Bash quality hook in
 # plugins/workflows/hooks/hooks.json after its block → warn demotion:
-#   1. NEVER emits {"ok":false} — always {"ok":true} on stdout.
+#   1. NEVER blocks — empty stdout and exit 0 (the allow signal Claude Code and Codex both accept).
 #   2. Surfaces failing-linter output on stderr (not swallowed), for all
 #      three arms (eslint, tsc, ruff).
 #   3. Prints the advisory banner exactly ONCE, BEFORE the linter output,
@@ -141,7 +141,7 @@ run_hook() {
 # ── Test 1: lint FAILS → never blocks, error + banner surface ────────
 FAKE_ESLINT_EXIT=1 run_hook '{"command":"git commit -m test"}'
 out="$(cat "$tmproot/out")"; err="$(cat "$tmproot/err")"
-if [ "$out" = '{"ok":true}' ]; then pass 'lint-fail: stdout is {"ok":true} (never blocks)'; else fail "lint-fail: stdout was '$out' (expected {\"ok\":true})"; fi
+if [ -z "$out" ]; then pass 'lint-fail: stdout empty (allow) (never blocks)'; else fail "lint-fail: stdout was '$out' (expected empty)"; fi
 if printf '%s' "$err" | grep -q "$BANNER"; then pass "lint-fail: advisory banner on stderr"; else fail "lint-fail: advisory banner missing from stderr"; fi
 if printf '%s' "$err" | grep -q "FAKE_ESLINT_ERROR"; then pass "lint-fail: linter output surfaced (not swallowed)"; else fail "lint-fail: linter output not surfaced on stderr"; fi
 banner_line="$(printf '%s\n' "$err" | grep -n "$BANNER" | head -1 | cut -d: -f1)"
@@ -155,13 +155,13 @@ fi
 # ── Test 2: lint PASSES → ok:true, EMPTY stderr (no advisory) ────────
 FAKE_ESLINT_EXIT=0 run_hook '{"command":"git commit -m test"}'
 out="$(cat "$tmproot/out")"; err="$(cat "$tmproot/err")"
-if [ "$out" = '{"ok":true}' ]; then pass 'lint-pass: stdout is {"ok":true}'; else fail "lint-pass: stdout was '$out'"; fi
+if [ -z "$out" ]; then pass 'lint-pass: stdout empty (allow)'; else fail "lint-pass: stdout was '$out'"; fi
 if [ -z "$err" ]; then pass "lint-pass: stderr empty (no advisory on clean commit)"; else fail "lint-pass: stderr not empty: '$err'"; fi
 
 # ── Test 3: non-commit command → early ok:true, linters not run ──────
 FAKE_ESLINT_EXIT=1 run_hook '{"command":"git status"}'
 out="$(cat "$tmproot/out")"; err="$(cat "$tmproot/err")"
-if [ "$out" = '{"ok":true}' ]; then pass 'non-commit: stdout is {"ok":true}'; else fail "non-commit: stdout was '$out'"; fi
+if [ -z "$out" ]; then pass 'non-commit: stdout empty (allow)'; else fail "non-commit: stdout was '$out'"; fi
 if [ -z "$err" ]; then pass "non-commit: stderr empty (linters not run)"; else fail "non-commit: stderr not empty: '$err'"; fi
 
 # ── Test 4: structural — no {"ok":false} verdict remains ─────────────
@@ -175,7 +175,7 @@ fi
 #            all three linters' output surfaced (eslint + tsc + ruff).
 FAKE_ESLINT_EXIT=1 FAKE_TSC_EXIT=1 FAKE_RUFF_EXIT=1 run_hook '{"command":"git commit -m test"}' "$repo_all"
 out="$(cat "$tmproot/out")"; err="$(cat "$tmproot/err")"
-if [ "$out" = '{"ok":true}' ]; then pass 'multi-fail: stdout is {"ok":true} (3 linters failed, still never blocks)'; else fail "multi-fail: stdout was '$out'"; fi
+if [ -z "$out" ]; then pass 'multi-fail: stdout empty (allow) (3 linters failed, still never blocks)'; else fail "multi-fail: stdout was '$out'"; fi
 banner_count="$(printf '%s\n' "$err" | grep -c "$BANNER")"
 if [ "$banner_count" -eq 1 ]; then pass "multi-fail: advisory banner printed exactly once (advise() once-flag)"; else fail "multi-fail: banner printed $banner_count times (expected 1 — once-flag broken)"; fi
 banner_line="$(printf '%s\n' "$err" | grep -n "$BANNER" | head -1 | cut -d: -f1)"
@@ -193,7 +193,7 @@ if printf '%s' "$err" | grep -q '── ESLint ──' && printf '%s' "$err" | g
 # ── Test 6: all three arms PASS → ok:true, EMPTY stderr (no advisory) ─
 FAKE_ESLINT_EXIT=0 FAKE_TSC_EXIT=0 FAKE_RUFF_EXIT=0 run_hook '{"command":"git commit -m test"}' "$repo_all"
 out="$(cat "$tmproot/out")"; err="$(cat "$tmproot/err")"
-if [ "$out" = '{"ok":true}' ]; then pass 'multi-pass: stdout is {"ok":true}'; else fail "multi-pass: stdout was '$out'"; fi
+if [ -z "$out" ]; then pass 'multi-pass: stdout empty (allow)'; else fail "multi-pass: stdout was '$out'"; fi
 if [ -z "$err" ]; then pass "multi-pass: stderr empty (all 3 arms pass → no advisory)"; else fail "multi-pass: stderr not empty: '$err'"; fi
 
 # ── Regression guard (BC-16371): the harness must not dirty the repo tree ─────

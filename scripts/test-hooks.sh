@@ -144,6 +144,44 @@ test_match "$COMMIT_REGEX" 'git push origin main'                allow "git push
 test_match "$COMMIT_REGEX" 'echo "git commit"'                   allow "echo containing git commit"
 
 # ══════════════════════════════════════════════════════════════════════
+# Hook protocol — run the real hook commands and check the signal.
+# Claude Code and Codex block on exit 2 with the reason on stderr, and allow
+# on exit 0 with empty stdout. Any other stdout (such as {"ok":false}) is
+# ignored by Claude Code and rejected by Codex as invalid PreToolUse JSON.
+# ══════════════════════════════════════════════════════════════════════
+section "Hook protocol — exit 2 blocks, silent exit 0 allows"
+
+hook_cmd() { # <hooks.json> <matcher> <index>
+  python3 - "$1" "$2" "$3" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+hs = [g for g in d["hooks"]["PreToolUse"] if g.get("matcher") == sys.argv[2]][0]["hooks"]
+print(hs[int(sys.argv[3])]["command"])
+PY
+}
+
+test_signal() { # <cmd> <stdin> <expect_exit> <desc>
+  local out code
+  out="$(printf '%s' "$2" | bash -c "$1" 2>/dev/null)" && code=0 || code=$?
+  if [ "$code" = "$3" ] && [ -z "$out" ]; then
+    pass "$4 (exit $code, empty stdout)"
+  else
+    fail "$4: expected exit $3 and empty stdout, got exit $code and stdout '$out'"
+  fi
+}
+
+for hj in "$REPO_ROOT/plugins/workflows/hooks/hooks.json" "$REPO_ROOT/plugins/core/hooks/hooks.json"; do
+  [ -f "$hj" ] || continue
+  name="$(basename "$(dirname "$(dirname "$hj")")")"
+  bash_guard="$(hook_cmd "$hj" Bash 0)"
+  write_guard="$(hook_cmd "$hj" 'Write|Edit' 0)"
+  test_signal "$bash_guard"  '{"tool_input":{"command":"rm -rf /tmp/x"}}'           2 "$name: Bash guard blocks rm -rf"
+  test_signal "$bash_guard"  '{"tool_input":{"command":"ls -la"}}'                  0 "$name: Bash guard allows ls"
+  test_signal "$write_guard" '{"tool_input":{"content":"k=AKIAABCDEFGHIJKLMNOP"}}'  2 "$name: Write guard blocks an AWS key"
+  test_signal "$write_guard" '{"tool_input":{"content":"hello"}}'                   0 "$name: Write guard allows plain text"
+done
+
+# ══════════════════════════════════════════════════════════════════════
 # Summary
 # ══════════════════════════════════════════════════════════════════════
 section "Summary"
